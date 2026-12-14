@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Painel de vendas</title>
+<style>
+  :root { --fundo:#f5f6f8; --cartao:#fff; --texto:#141824; --suave:#5b6474; --linha:#e4e7ec; --marca:#1b2a6b; --ok:#0f7a4a; --okf:#e3f4ec; --alerta:#9a5b00; --alertaf:#fdf1dc; --ruim:#b3261e; --ruimf:#fbe9e7; --neutro:#eef0f4; }
+  @media (prefers-color-scheme: dark) { :root { --fundo:#0f1220; --cartao:#181c2e; --texto:#eef0f6; --suave:#a3abbd; --linha:#2a3046; --marca:#9db0ff; --ok:#5fd39a; --okf:#143326; --alerta:#f0bd62; --alertaf:#3a2c10; --ruim:#ff8f86; --ruimf:#3d1a17; --neutro:#232941; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--fundo); color:var(--texto); font:15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif; }
+  button, input, select { font:inherit; color:inherit; }
+  .centro { max-width:1080px; margin:0 auto; padding:20px 16px 60px; }
+  header { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:18px; }
+  h1 { font-size:22px; margin:0; letter-spacing:-.3px; }
+  .sub { color:var(--suave); font-size:13px; }
+  .linhaBotoes { display:flex; gap:6px; flex-wrap:wrap; }
+  .chip { border:1px solid var(--linha); background:var(--cartao); border-radius:999px; padding:7px 14px; cursor:pointer; min-height:36px; }
+  .chip[aria-pressed="true"] { background:var(--marca); border-color:var(--marca); color:var(--fundo); font-weight:600; }
+  .filtros { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:16px; }
+  .grade { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px; margin-bottom:16px; }
+  .cartao { background:var(--cartao); border:1px solid var(--linha); border-radius:14px; padding:16px; }
+  .rotulo { color:var(--suave); font-size:12px; text-transform:uppercase; letter-spacing:.6px; }
+  .numero { font-size:26px; font-weight:700; letter-spacing:-.5px; margin-top:4px; font-variant-numeric:tabular-nums; }
+  .detalhe { color:var(--suave); font-size:13px; margin-top:2px; }
+  h2 { font-size:15px; margin:0 0 12px; }
+  .produtos { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:12px; margin-bottom:16px; }
+  .produto h3 { margin:0 0 10px; font-size:16px; }
+  .par { display:flex; justify-content:space-between; gap:10px; padding:6px 0; border-top:1px solid var(--linha); font-variant-numeric:tabular-nums; }
+  .par span:first-child { color:var(--suave); }
+  .barras { display:flex; align-items:flex-end; gap:3px; height:120px; }
+  .barra { flex:1; background:var(--marca); border-radius:4px 4px 0 0; min-height:2px; opacity:.85; }
+  .barra.vazia { background:var(--linha); }
+  .eixo { display:flex; justify-content:space-between; color:var(--suave); font-size:12px; margin-top:6px; }
+  .rolagem { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; min-width:620px; }
+  th { text-align:left; color:var(--suave); font-size:12px; text-transform:uppercase; letter-spacing:.5px; font-weight:600; padding:8px 10px; border-bottom:1px solid var(--linha); }
+  td { padding:11px 10px; border-bottom:1px solid var(--linha); font-variant-numeric:tabular-nums; white-space:nowrap; }
+  td.num, th.num { text-align:right; }
+  .selo { display:inline-block; border-radius:999px; padding:2px 10px; font-size:12px; font-weight:600; background:var(--neutro); }
+  .selo.ok { background:var(--okf); color:var(--ok); } .selo.alerta { background:var(--alertaf); color:var(--alerta); } .selo.ruim { background:var(--ruimf); color:var(--ruim); }
+  .vazio { color:var(--suave); padding:26px 10px; text-align:center; }
+  .entrada { max-width:380px; margin:12vh auto 0; }
+  .entrada label { display:block; font-size:13px; font-weight:600; margin:14px 0 6px; }
+  .entrada input { width:100%; padding:12px; border:1px solid var(--linha); border-radius:10px; background:var(--cartao); }
+  .botao { width:100%; margin-top:18px; padding:13px; border:0; border-radius:10px; background:var(--marca); color:var(--fundo); font-weight:600; cursor:pointer; }
+  .botaoFino { border:1px solid var(--linha); background:var(--cartao); border-radius:10px; padding:8px 14px; cursor:pointer; }
+  .aviso { background:var(--alertaf); color:var(--alerta); border-radius:10px; padding:10px 12px; margin-top:14px; font-size:14px; }
+  .faixa { background:var(--alertaf); color:var(--alerta); border-radius:10px; padding:10px 14px; margin-bottom:14px; font-size:14px; font-weight:600; }
+  #toque { position:fixed; right:16px; bottom:16px; background:var(--ok); color:#fff; padding:14px 18px; border-radius:12px; font-weight:600; box-shadow:0 8px 30px rgba(0,0,0,.25); display:none; max-width:320px; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<div class="centro">
+  <section id="telaEntrar" class="entrada" hidden>
+    <h1>Painel de vendas</h1>
+    <p class="sub">Entre com a sua conta. Só os e-mails autorizados veem os números.</p>
+    <form id="formEntrar">
+      <label for="email">E-mail</label><input id="email" type="email" autocomplete="username" required>
+      <label for="senha">Senha</label><input id="senha" type="password" autocomplete="current-password" required>
+      <button class="botao" type="submit">Entrar</button>
+      <div id="avisoEntrar" class="aviso" hidden></div>
+    </form>
+  </section>
+
+  <section id="telaSemAcesso" class="entrada" hidden>
+    <h1>Sem acesso</h1>
+    <p class="sub">A conta <b id="emailSemAcesso"></b> não está na lista de quem pode ver o painel.</p>
+    <button class="botao" id="sairSemAcesso">Sair</button>
+  </section>
+
+  <section id="telaPainel" hidden>
+    <div id="faixaDemo" class="faixa" hidden>Dados de exemplo, só para ver como o painel fica. Nenhuma destas vendas é real.</div>
+    <header>
+      <div><h1>Painel de vendas</h1><div class="sub" id="atualizado"></div></div>
+      <div class="linhaBotoes">
+        <button class="botaoFino" id="ligarAviso">Avisar no navegador</button>
+        <button class="botaoFino" id="atualizar">Atualizar</button>
+        <button class="botaoFino" id="sair">Sair</button>
+      </div>
+    </header>
+    <div class="filtros">
+      <div class="linhaBotoes" id="filtroProduto" role="group" aria-label="Produto"></div>
+      <div class="linhaBotoes" id="filtroPeriodo" role="group" aria-label="Período"></div>
+    </div>
+    <div class="grade" id="indicadores"></div>
+    <div class="cartao" style="margin-bottom:16px"><h2 id="tituloGrafico">Recebido por dia</h2><div class="barras" id="barras"></div><div class="eixo" id="eixo"></div></div>
+    <div class="produtos" id="produtos"></div>
+    <div class="cartao"><h2>Vendas</h2><div class="rolagem"><table><thead><tr><th>Data</th><th>Produto</th><th>O que é</th><th>Forma</th><th>Situação</th><th class="num">Valor</th><th class="num">Líquido</th></tr></thead><tbody id="linhas"></tbody></table></div></div>
+  </section>
+</div>
+<div id="toque" role="status" aria-live="polite"></div>
+
+<script type="module">
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+const DEMO = new URLSearchParams(location.search).has('demo');
+const banco = createClient('https://qrswbqluchvaxojjfkka.supabase.co', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFyc3dicWx1Y2h2YXhvampma2thIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY2ODc3NjIsImV4cCI6MjExMjI2Mzc2Mn0.bAzVfu2_aJeBaSwucGVO8XJHLin5q6ttOSO_7b8CYOI');
+const PRODUTOS = { rabi: 'Rabi', restaure: 'Restaure' };
+const PERIODOS = [['hoje', 'Hoje', 1], ['7', '7 dias', 7], ['30', '30 dias', 30], ['tudo', 'Tudo', 0]];
+const PAGO = ['RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH'];
+const SITUACAO = {
+  PENDING: ['Aguardando', 'alerta'], RECEIVED: ['Pago', 'ok'], CONFIRMED: ['Pago', 'ok'], RECEIVED_IN_CASH: ['Pago', 'ok'],
+  OVERDUE: ['Venceu sem pagar', ''], REFUNDED: ['Devolvido', 'ruim'], REFUND_REQUESTED: ['Devolução pedida', 'ruim'], REFUND_IN_PROGRESS: ['Devolvendo', 'ruim'],
+  CHARGEBACK_REQUESTED: ['Contestado', 'ruim'], CHARGEBACK_DISPUTE: ['Em disputa', 'ruim'], AWAITING_RISK_ANALYSIS: ['Em análise', 'alerta'], DELETED: ['Cancelada', ''],
+};
+const FORMA = { PIX: 'Pix', CREDIT_CARD: 'Cartão', BOLETO: 'Boleto', UNDEFINED: 'A escolher' };
+const real = (v) => Number(v ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const $ = (id) => document.getElementById(id);
+const texto = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+let vendas = [], resumo = null, produto = 'todos', periodo = '30', conhecidas = null;
+
+function exemplo() {
+  const itens = [], agora = Date.now();
+  const tipos = [['rabi', 'Rabi: assinatura mensal', 29.9, 0.99], ['rabi', 'Rabi: assinatura anual', 199.9, 0.99], ['restaure', 'Restaure: desafio para casais', 37, 0.99]];
+  let semente = 7; const sorte = () => (semente = (semente * 9301 + 49297) % 233280) / 233280;
+  for (let i = 0; i < 46; i++) {
+    const [p, d, v, taxa] = tipos[Math.floor(sorte() * 3)];
+    const quando = new Date(agora - sorte() * 30 * 86400000);
+    const r = sorte(), status = r < 0.72 ? 'RECEIVED' : r < 0.9 ? 'PENDING' : r < 0.96 ? 'OVERDUE' : 'REFUNDED';
+    const cartao = sorte() < 0.35;
+    itens.push({ id: `exemplo_${i}`, produto: p, descricao: d, valor: v, valor_liquido: cartao ? +(v * 0.97 - 0.49).toFixed(2) : +(v - taxa).toFixed(2), forma: cartao ? 'CREDIT_CARD' : 'PIX', status, criada_em: quando.toISOString(), pago_em: PAGO.includes(status) ? quando.toISOString() : null });
+  }
+  return { vendas: itens.sort((a, b) => b.criada_em.localeCompare(a.criada_em)), resumo: { rabi_assinantes: 21, rabi_mensal: 14, rabi_anual: 7, rabi_em_teste: 9, rabi_cancelaram: 2, rabi_contas_7d: 12 } };
+}
+
+async function carregar() {
+  if (DEMO) { ({ vendas, resumo } = exemplo()); return desenhar(); }
+  const [v, r] = await Promise.all([
+    banco.from('vendas').select('id, produto, descricao, valor, valor_liquido, forma, status, criada_em, pago_em').order('criada_em', { ascending: false }).limit(2000),
+    banco.rpc('painel_resumo'),
+  ]);
+  if (v.error) { $('atualizado').textContent = 'Não consegui carregar agora. Confira a internet e toque em Atualizar.'; return; }
+  const pagasAgora = new Set(v.data.filter((x) => PAGO.includes(x.status)).map((x) => x.id));
+  if (conhecidas) for (const x of v.data) if (pagasAgora.has(x.id) && !conhecidas.has(x.id)) avisar(x);
+  conhecidas = pagasAgora;
+  vendas = v.data; resumo = r.data;
+  desenhar();
+}
+
+function avisar(x) {
+  const msg = `Venda paga: ${PRODUTOS[x.produto] ?? x.produto} · ${real(x.valor)}`;
+  const t = $('toque'); t.textContent = msg; t.style.display = 'block'; setTimeout(() => (t.style.display = 'none'), 8000);
+  if ('Notification' in window && Notification.permission === 'granted') new Notification('Painel de vendas', { body: msg });
+}
+
+function chips(onde, opcoes, atual, aoEscolher) {
+  $(onde).innerHTML = opcoes.map(([id, nome]) => `<button class="chip" data-id="${id}" aria-pressed="${id === atual}">${nome}</button>`).join('');
+  $(onde).querySelectorAll('button').forEach((b) => (b.onclick = () => aoEscolher(b.dataset.id)));
+}
+
+function desenhar() {
+  chips('filtroProduto', [['todos', 'Todos'], ...Object.entries(PRODUTOS)], produto, (id) => { produto = id; desenhar(); });
+  chips('filtroPeriodo', PERIODOS, periodo, (id) => { periodo = id; desenhar(); });
+  const dias = PERIODOS.find((p) => p[0] === periodo)[2];
+  const inicio = dias ? new Date(new Date().setHours(0, 0, 0, 0) - (dias - 1) * 86400000) : new Date(0);
+  const noPeriodo = vendas.filter((v) => new Date(v.pago_em ?? v.criada_em) >= inicio);
+  const lista = noPeriodo.filter((v) => produto === 'todos' || v.produto === produto);
+  const pagas = lista.filter((v) => PAGO.includes(v.status));
+  const soma = (l, campo) => l.reduce((t, v) => t + Number(v[campo] ?? 0), 0);
+  const pendentes = lista.filter((v) => v.status === 'PENDING'), devolvidas = lista.filter((v) => (SITUACAO[v.status] ?? [])[1] === 'ruim');
+  const temLiquido = pagas.some((v) => v.valor_liquido != null);
+  const ind = [
+    ['Recebido', real(soma(pagas, 'valor')), `${pagas.length} ${pagas.length === 1 ? 'venda paga' : 'vendas pagas'}`],
+    ['Líquido', temLiquido ? real(soma(pagas, 'valor_liquido')) : '—', 'depois das taxas do Asaas'],
+    ['Valor médio', pagas.length ? real(soma(pagas, 'valor') / pagas.length) : '—', 'por venda paga'],
+    ['Aguardando pagamento', real(soma(pendentes, 'valor')), `${pendentes.length} ${pendentes.length === 1 ? 'cobrança' : 'cobranças'}`],
+    ['Devolvido ou contestado', real(soma(devolvidas, 'valor')), `${devolvidas.length} ${devolvidas.length === 1 ? 'cobrança' : 'cobranças'}`],
+  ];
+  $('indicadores').innerHTML = ind.map(([r, n, d]) => `<div class="cartao"><div class="rotulo">${r}</div><div class="numero">${n}</div><div class="detalhe">${d}</div></div>`).join('');
+
+  // Recebido por dia (até 30 colunas)
+  const nDias = Math.min(dias || 30, 30), hoje0 = new Date().setHours(0, 0, 0, 0), porDia = Array(nDias).fill(0);
+  for (const v of pagas) { const i = nDias - 1 - Math.floor((hoje0 - new Date(v.pago_em ?? v.criada_em).setHours(0, 0, 0, 0)) / 86400000); if (i >= 0 && i < nDias) porDia[i] += Number(v.valor); }
+  const maior = Math.max(...porDia, 1);
+  $('tituloGrafico').textContent = nDias === 1 ? 'Recebido hoje' : `Recebido por dia (últimos ${nDias} dias)`;
+  $('barras').innerHTML = porDia.map((v, i) => { const d = new Date(hoje0 - (nDias - 1 - i) * 86400000); return `<div class="barra ${v ? '' : 'vazia'}" style="height:${Math.max(2, (v / maior) * 100)}%" title="${d.toLocaleDateString('pt-BR')}: ${real(v)}"></div>`; }).join('');
+  $('eixo').innerHTML = nDias > 1 ? `<span>${new Date(hoje0 - (nDias - 1) * 86400000).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' })}</span><span>maior dia: ${real(Math.max(...porDia))}</span><span>hoje</span>` : '';
+
+  // Um cartão por produto
+  $('produtos').innerHTML = Object.entries(PRODUTOS).filter(([id]) => produto === 'todos' || produto === id).map(([id, nome]) => {
+    const l = noPeriodo.filter((v) => v.produto === id), p = l.filter((v) => PAGO.includes(v.status));
+    const extra = id === 'rabi' && resumo ? `<div class="par"><span>Assinantes ativos hoje</span><b>${resumo.rabi_assinantes} (${resumo.rabi_mensal} mensal · ${resumo.rabi_anual} anual)</b></div><div class="par"><span>Em teste grátis hoje</span><b>${resumo.rabi_em_teste}</b></div><div class="par"><span>Contas novas em 7 dias</span><b>${resumo.rabi_contas_7d}</b></div><div class="par"><span>Cancelaram</span><b>${resumo.rabi_cancelaram}</b></div>` : '';
+    return `<div class="cartao produto"><h3>${nome}</h3><div class="par"><span>Recebido no período</span><b>${real(soma(p, 'valor'))}</b></div><div class="par"><span>Vendas pagas</span><b>${p.length}</b></div><div class="par"><span>Cobranças geradas</span><b>${l.length}</b></div><div class="par"><span>Pagas de cada 100 geradas</span><b>${l.length ? Math.round((p.length / l.length) * 100) : '—'}</b></div>${extra}</div>`;
+  }).join('');
+
+  $('linhas').innerHTML = lista.length ? lista.slice(0, 200).map((v) => {
+    const [nome, tom] = SITUACAO[v.status] ?? [v.status, ''];
+    return `<tr><td>${new Date(v.pago_em ?? v.criada_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</td><td>${texto(PRODUTOS[v.produto] ?? v.produto)}</td><td>${texto(v.descricao ?? '')}</td><td>${FORMA[v.forma] ?? texto(v.forma ?? '')}</td><td><span class="selo ${tom}">${texto(nome)}</span></td><td class="num">${real(v.valor)}</td><td class="num">${v.valor_liquido == null ? '—' : real(v.valor_liquido)}</td></tr>`;
+  }).join('') : `<tr><td colspan="7" class="vazio">Nenhuma venda neste período ainda.</td></tr>`;
+  $('atualizado').textContent = `Atualizado às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · confere sozinho a cada 30 segundos`;
+}
+
+function mostrar(tela) { for (const t of ['telaEntrar', 'telaSemAcesso', 'telaPainel']) $(t).hidden = t !== tela; }
+
+async function abrir() {
+  if (DEMO) { $('faixaDemo').hidden = false; mostrar('telaPainel'); return carregar(); }
+  const { data } = await banco.auth.getSession();
+  if (!data.session) return mostrar('telaEntrar');
+  const { data: admin } = await banco.rpc('sou_admin_do_painel');
+  if (!admin) { $('emailSemAcesso').textContent = data.session.user.email ?? ''; return mostrar('telaSemAcesso'); }
+  mostrar('telaPainel');
+  await carregar();
+}
+
+$('formEntrar').onsubmit = async (e) => {
+  e.preventDefault();
+  $('avisoEntrar').hidden = true;
+  const { error } = await banco.auth.signInWithPassword({ email: $('email').value.trim(), password: $('senha').value });
+  if (error) { $('avisoEntrar').textContent = 'E-mail ou senha não conferem.'; $('avisoEntrar').hidden = false; return; }
+  $('senha').value = '';
+  abrir();
+};
+const sair = async () => { await banco.auth.signOut({ scope: 'local' }); conhecidas = null; mostrar('telaEntrar'); };
+$('sair').onclick = sair; $('sairSemAcesso').onclick = sair;
+$('atualizar').onclick = carregar;
+$('ligarAviso').onclick = async () => {
+  if (!('Notification' in window)) return ($('ligarAviso').textContent = 'Este navegador não avisa');
+  const r = await Notification.requestPermission();
+  $('ligarAviso').textContent = r === 'granted' ? 'Aviso ligado' : 'Aviso bloqueado';
+};
+if ('Notification' in window && Notification.permission === 'granted') $('ligarAviso').textContent = 'Aviso ligado';
+setInterval(() => { if (!$('telaPainel').hidden && !DEMO) carregar(); }, 30000);
+abrir();
+</script>
+</body>
+</html>
