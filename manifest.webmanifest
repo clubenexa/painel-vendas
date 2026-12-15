@@ -1,0 +1,14 @@
+{
+  "name": "Painel de vendas",
+  "short_name": "Vendas",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1B2A6B",
+  "theme_color": "#1B2A6B",
+  "lang": "pt-BR",
+  "icons": [
+    { "src": "icone-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icone-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

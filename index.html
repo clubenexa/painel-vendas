@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>Painel de vendas</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icone-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Vendas">
+<meta name="theme-color" content="#1B2A6B">
 <style>
   :root { --fundo:#f5f6f8; --cartao:#fff; --texto:#141824; --suave:#5b6474; --linha:#e4e7ec; --marca:#1b2a6b; --ok:#0f7a4a; --okf:#e3f4ec; --alerta:#9a5b00; --alertaf:#fdf1dc; --ruim:#b3261e; --ruimf:#fbe9e7; --neutro:#eef0f4; }
   @media (prefers-color-scheme: dark) { :root { --fundo:#0f1220; --cartao:#181c2e; --texto:#eef0f6; --suave:#a3abbd; --linha:#2a3046; --marca:#9db0ff; --ok:#5fd39a; --okf:#143326; --alerta:#f0bd62; --alertaf:#3a2c10; --ruim:#ff8f86; --ruimf:#3d1a17; --neutro:#232941; } }
@@ -76,11 +83,12 @@
     <header>
       <div><h1>Painel de vendas</h1><div class="sub" id="atualizado"></div></div>
       <div class="linhaBotoes">
-        <button class="botaoFino" id="ligarAviso">Avisar no navegador</button>
+        <button class="botaoFino" id="ligarAviso">Ligar avisos de venda</button>
         <button class="botaoFino" id="atualizar">Atualizar</button>
         <button class="botaoFino" id="sair">Sair</button>
       </div>
     </header>
+    <div id="dicaAviso" class="aviso" hidden style="margin:0 0 14px"></div>
     <div class="filtros">
       <div class="linhaBotoes" id="filtroProduto" role="group" aria-label="Produto"></div>
       <div class="linhaBotoes" id="filtroPeriodo" role="group" aria-label="Período"></div>
@@ -144,7 +152,6 @@ async function carregar() {
 function avisar(x) {
   const msg = `Venda paga: ${PRODUTOS[x.produto] ?? x.produto} · ${real(x.valor)}`;
   const t = $('toque'); t.textContent = msg; t.style.display = 'block'; setTimeout(() => (t.style.display = 'none'), 8000);
-  if ('Notification' in window && Notification.permission === 'granted') new Notification('Painel de vendas', { body: msg });
 }
 
 function chips(onde, opcoes, atual, aoEscolher) {
@@ -217,12 +224,36 @@ $('formEntrar').onsubmit = async (e) => {
 const sair = async () => { await banco.auth.signOut({ scope: 'local' }); conhecidas = null; mostrar('telaEntrar'); };
 $('sair').onclick = sair; $('sairSemAcesso').onclick = sair;
 $('atualizar').onclick = carregar;
-$('ligarAviso').onclick = async () => {
-  if (!('Notification' in window)) return ($('ligarAviso').textContent = 'Este navegador não avisa');
-  const r = await Notification.requestPermission();
-  $('ligarAviso').textContent = r === 'granted' ? 'Aviso ligado' : 'Aviso bloqueado';
-};
-if ('Notification' in window && Notification.permission === 'granted') $('ligarAviso').textContent = 'Aviso ligado';
+// Avisos de venda no celular (push): chegam mesmo com o painel fechado e a tela bloqueada.
+const VAPID = 'BE9O_4jJvhgAKPxd5uxQNqZTewGSUw5-vxF_fZs1lxMQtafFFR4Lkt6b-qj957Jwojd51K5Ui8CS_m3qFDp5hww';
+const ehIphone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const naTelaInicial = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const dica = (t) => { $('dicaAviso').innerHTML = t; $('dicaAviso').hidden = !t; };
+const deB64 = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4)), (c) => c.charCodeAt(0));
+async function ligarAvisos() {
+  const b = $('ligarAviso');
+  if (ehIphone && !naTelaInicial) return dica('<b>No iPhone, os avisos só funcionam com o painel na tela inicial.</b> No Safari, toque em Compartilhar (o quadrado com a seta para cima) → <b>Adicionar à Tela de Início</b>. Depois abra o painel pelo ícone novo "Vendas" e toque em <b>Ligar avisos de venda</b> de novo.');
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return dica('Este navegador não recebe avisos. No celular, use o Safari (iPhone) ou o Chrome (Android).');
+  b.textContent = 'Ligando…';
+  try {
+    const reg = await navigator.serviceWorker.register('sw.js');
+    await navigator.serviceWorker.ready;
+    const permissao = await Notification.requestPermission();
+    if (permissao !== 'granted') { b.textContent = 'Ligar avisos de venda'; return dica('Os avisos ficaram bloqueados. Libere as notificações deste painel nos ajustes do celular e toque de novo.'); }
+    const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: deB64(VAPID) }));
+    const j = sub.toJSON();
+    const { data, error } = await banco.functions.invoke('painel-avisos', { body: { acao: 'ligar', endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth } });
+    if (error || !data?.ligado) throw new Error('servidor');
+    b.textContent = 'Avisos ligados ✓';
+    dica('Pronto! Em instantes chega um aviso de teste. Daqui para frente, cada venda aparece no celular.');
+    setTimeout(() => dica(''), 15000);
+  } catch {
+    b.textContent = 'Ligar avisos de venda';
+    dica('Não consegui ligar os avisos agora. Confira a internet e toque de novo.');
+  }
+}
+$('ligarAviso').onclick = ligarAvisos;
+if ('serviceWorker' in navigator && 'PushManager' in window) navigator.serviceWorker.getRegistration().then((r) => r?.pushManager.getSubscription()).then((s) => { if (s && Notification.permission === 'granted') $('ligarAviso').textContent = 'Avisos ligados ✓'; }).catch(() => {});
 setInterval(() => { if (!$('telaPainel').hidden && !DEMO) carregar(); }, 30000);
 abrir();
 </script>
