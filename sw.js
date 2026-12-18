@@ -4,7 +4,11 @@ self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener('push', (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { d = { corpo: e.data ? e.data.text() : '' }; }
-  e.waitUntil(self.registration.showNotification(d.titulo || 'Painel de vendas', { body: d.corpo || '', icon: 'icone-192.png', badge: 'icone-192.png' }));
+  e.waitUntil(Promise.all([
+    self.registration.showNotification(d.titulo || 'Painel de vendas', { body: d.corpo || '', icon: 'icone-192.png', badge: 'icone-192.png' }),
+    // Painel aberto na tela: avisa a página para tocar a moedinha.
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((abertas) => abertas.forEach((c) => c.postMessage({ tipo: 'aviso' }))),
+  ]));
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();

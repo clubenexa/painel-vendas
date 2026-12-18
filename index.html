@@ -152,7 +152,36 @@ async function carregar() {
 function avisar(x) {
   const msg = `Venda paga: ${PRODUTOS[x.produto] ?? x.produto} · ${real(x.valor)}`;
   const t = $('toque'); t.textContent = msg; t.style.display = 'block'; setTimeout(() => (t.style.display = 'none'), 8000);
+  tocarMoeda();
 }
+
+// Som de moedinha quando entra venda com o painel aberto. Feito na hora, sem arquivo de áudio.
+// O iPhone só deixa tocar som depois do primeiro toque na tela, por isso o som "acorda" no primeiro toque.
+let audio = null, ultimoSom = 0;
+function acordarSom() {
+  try { audio ??= new (window.AudioContext || window.webkitAudioContext)(); if (audio.state !== 'running') audio.resume(); } catch {}
+}
+addEventListener('pointerdown', acordarSom, { capture: true });
+addEventListener('touchend', acordarSom, { capture: true });
+function tocarMoeda() {
+  if (!audio || Date.now() - ultimoSom < 15000) return;
+  ultimoSom = Date.now();
+  const agora = audio.currentTime + 0.02;
+  // Três moedas caindo, uma depois da outra: um "plim" agudo com brilho metálico.
+  [[0, 1319, 1976], [0.13, 1568, 2349], [0.26, 2093, 3136]].forEach(([dt, f1, f2]) => {
+    for (const [f, vol] of [[f1, 0.22], [f2, 0.08]]) {
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.type = 'triangle'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, agora + dt);
+      g.gain.exponentialRampToValueAtTime(vol, agora + dt + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, agora + dt + 0.45);
+      o.connect(g).connect(audio.destination);
+      o.start(agora + dt); o.stop(agora + dt + 0.5);
+    }
+  });
+}
+// Quando o aviso chega com o painel aberto, toca na hora (sem esperar a próxima atualização).
+navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.tipo === 'aviso') { tocarMoeda(); carregar(); } });
 
 function chips(onde, opcoes, atual, aoEscolher) {
   $(onde).innerHTML = opcoes.map(([id, nome]) => `<button class="chip" data-id="${id}" aria-pressed="${id === atual}">${nome}</button>`).join('');
