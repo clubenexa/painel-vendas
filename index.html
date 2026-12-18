@@ -84,6 +84,7 @@
       <div><h1>Painel de vendas</h1><div class="sub" id="atualizado"></div></div>
       <div class="linhaBotoes">
         <button class="botaoFino" id="ligarAviso">Ligar avisos de venda</button>
+        <button class="botaoFino" id="testarSom">Testar som</button>
         <button class="botaoFino" id="atualizar">Atualizar</button>
         <button class="botaoFino" id="sair">Sair</button>
       </div>
@@ -282,6 +283,9 @@ async function ligarAvisos() {
   }
 }
 $('ligarAviso').onclick = ligarAvisos;
+$('testarSom').onclick = () => { acordarSom(); ultimoSom = 0; setTimeout(tocarMoeda, 120); };
+// Puxa a versão nova do avisador sempre que o painel abre.
+navigator.serviceWorker?.getRegistration().then((r) => r?.update()).catch(() => {});
 if ('serviceWorker' in navigator && 'PushManager' in window) navigator.serviceWorker.getRegistration().then((r) => r?.pushManager.getSubscription()).then((s) => { if (s && Notification.permission === 'granted') $('ligarAviso').textContent = 'Avisos ligados ✓'; }).catch(() => {});
 setInterval(() => { if (!$('telaPainel').hidden && !DEMO) carregar(); }, 30000);
 abrir();
