@@ -56,6 +56,10 @@
   .aviso { background:var(--alertaf); color:var(--alerta); border-radius:10px; padding:10px 12px; margin-top:14px; font-size:14px; }
   .faixa { background:var(--alertaf); color:var(--alerta); border-radius:10px; padding:10px 14px; margin-bottom:14px; font-size:14px; font-weight:600; }
   #toque { position:fixed; right:16px; bottom:16px; background:var(--ok); color:#fff; padding:14px 18px; border-radius:12px; font-weight:600; box-shadow:0 8px 30px rgba(0,0,0,.25); display:none; max-width:320px; }
+  .formCortesia { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:12px; }
+  .formCortesia input, .formCortesia select { padding:9px 12px; border:1px solid var(--linha); border-radius:10px; background:var(--cartao); min-height:40px; }
+  .formCortesia input { flex:1 1 240px; }
+  .botaoTirar { border:0; background:none; color:var(--ruim); cursor:pointer; padding:4px 6px; font-weight:600; }
   [hidden] { display:none !important; }
 </style>
 </head>
@@ -97,6 +101,17 @@
     <div class="grade" id="indicadores"></div>
     <div class="cartao" style="margin-bottom:16px"><h2 id="tituloGrafico">Recebido por dia</h2><div class="barras" id="barras"></div><div class="eixo" id="eixo"></div></div>
     <div class="produtos" id="produtos"></div>
+    <div class="cartao" style="margin-bottom:16px">
+      <h2>Dar o app de presente (cortesia)</h2>
+      <p class="sub" style="margin:-6px 0 12px">Cadastre o e-mail da pessoa. Ela entra liberada, sem pagar, quando criar a conta (ou na hora, se já tiver) com esse mesmo e-mail. No Restaure, o cônjuge ligado a ela também entra.</p>
+      <form class="formCortesia" id="formCortesia">
+        <input id="emailCortesia" type="email" placeholder="e-mail da pessoa" aria-label="E-mail da pessoa" required>
+        <select id="produtoCortesia" aria-label="Aplicativo"><option value="rabi">Meu Rabi</option><option value="restaure">Restaure</option></select>
+        <button class="botaoFino" type="submit">Liberar</button>
+      </form>
+      <div id="avisoCortesia" class="aviso" hidden style="margin:0 0 12px"></div>
+      <div class="rolagem"><table><thead><tr><th>E-mail</th><th>App</th><th>Conta</th><th>Liberado em</th><th>Por</th><th></th></tr></thead><tbody id="cortesias"></tbody></table></div>
+    </div>
     <div class="cartao"><h2>Vendas</h2><div class="rolagem"><table><thead><tr><th>Data</th><th>Produto</th><th>O que é</th><th>Forma</th><th>Situação</th><th class="num">Valor</th><th class="num">Líquido</th></tr></thead><tbody id="linhas"></tbody></table></div></div>
   </section>
 </div>
@@ -137,7 +152,7 @@ function exemplo() {
 }
 
 async function carregar() {
-  if (DEMO) { ({ vendas, resumo } = exemplo()); return desenhar(); }
+  if (DEMO) { ({ vendas, resumo } = exemplo()); desenhar(); return carregarCortesias(); }
   const [v, r] = await Promise.all([
     banco.from('vendas').select('id, produto, descricao, valor, valor_liquido, forma, status, criada_em, pago_em').order('criada_em', { ascending: false }).limit(2000),
     banco.rpc('painel_resumo'),
@@ -148,6 +163,36 @@ async function carregar() {
   conhecidas = pagasAgora;
   vendas = v.data; resumo = r.data;
   desenhar();
+  carregarCortesias();
+}
+
+// Cortesias: e-mails que ganham o app de graça.
+let cortesias = [];
+async function carregarCortesias() {
+  if (DEMO) cortesias = [{ email: 'amigo@exemplo.com', produto: 'rabi', dado_por: 'rafael@exemplo.com', criado_em: new Date().toISOString(), tem_conta: false }];
+  else { const { data, error } = await banco.rpc('painel_cortesias'); if (error) return; cortesias = data ?? []; }
+  $('cortesias').innerHTML = cortesias.length ? cortesias.map((c, i) => `<tr><td>${texto(c.email)}</td><td>${texto(c.produto === 'rabi' ? 'Meu Rabi' : 'Restaure')}</td><td>${c.tem_conta ? '<span class="selo ok">Já tem conta</span>' : '<span class="selo alerta">Ainda vai criar</span>'}</td><td>${new Date(c.criado_em).toLocaleDateString('pt-BR')}</td><td>${texto((c.dado_por ?? '').split('@')[0])}</td><td class="num"><button class="botaoTirar" data-i="${i}">Tirar</button></td></tr>`).join('')
+    : `<tr><td colspan="6" class="vazio">Ninguém liberado por cortesia ainda.</td></tr>`;
+  for (const b of $('cortesias').querySelectorAll('.botaoTirar')) b.onclick = () => tirarCortesia(cortesias[+b.dataset.i]);
+}
+const avisoCortesia = (t) => { $('avisoCortesia').textContent = t; $('avisoCortesia').hidden = !t; };
+$('formCortesia').onsubmit = async (e) => {
+  e.preventDefault();
+  const email = $('emailCortesia').value.trim().toLowerCase(), produto = $('produtoCortesia').value;
+  if (DEMO) return avisoCortesia('No modo de exemplo nada é gravado.');
+  const { error } = await banco.rpc('painel_dar_cortesia', { e: email, p: produto });
+  if (error) return avisoCortesia('Não consegui liberar. Confira se o e-mail está certo e tente de novo.');
+  $('emailCortesia').value = '';
+  avisoCortesia(`Pronto: ${email} está liberado no ${produto === 'rabi' ? 'Meu Rabi' : 'Restaure'}.`);
+  setTimeout(() => avisoCortesia(''), 8000);
+  carregarCortesias();
+};
+async function tirarCortesia(c) {
+  if (!c || !confirm(`Tirar a cortesia de ${c.email} no ${c.produto === 'rabi' ? 'Meu Rabi' : 'Restaure'}? A pessoa perde o acesso, a menos que pague.`)) return;
+  if (DEMO) return;
+  const { error } = await banco.rpc('painel_tirar_cortesia', { e: c.email, p: c.produto });
+  if (error) return avisoCortesia('Não consegui tirar agora. Tente de novo.');
+  carregarCortesias();
 }
 
 function avisar(x) {
