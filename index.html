@@ -60,6 +60,9 @@
   .formCortesia input, .formCortesia select { padding:9px 12px; border:1px solid var(--linha); border-radius:10px; background:var(--cartao); min-height:40px; }
   .formCortesia input { flex:1 1 240px; }
   .botaoTirar { border:0; background:none; color:var(--ruim); cursor:pointer; padding:4px 6px; font-weight:600; }
+  .quem { display:flex; flex-direction:column; gap:2px; min-width:180px; }
+  .quem .email { color:inherit; opacity:.7; font-size:13px; text-decoration:none; word-break:break-all; }
+  .cinza { opacity:.55; font-size:13px; }
   [hidden] { display:none !important; }
 </style>
 </head>
@@ -112,7 +115,7 @@
       <div id="avisoCortesia" class="aviso" hidden style="margin:0 0 12px"></div>
       <div class="rolagem"><table><thead><tr><th>E-mail</th><th>App</th><th>Conta</th><th>Liberado em</th><th>Por</th><th></th></tr></thead><tbody id="cortesias"></tbody></table></div>
     </div>
-    <div class="cartao"><h2>Vendas</h2><div class="rolagem"><table><thead><tr><th>Data</th><th>Produto</th><th>O que é</th><th>Forma</th><th>Situação</th><th class="num">Valor</th><th class="num">Líquido</th></tr></thead><tbody id="linhas"></tbody></table></div></div>
+    <div class="cartao"><h2>Vendas</h2><div class="rolagem"><table><thead><tr><th>Data</th><th>Comprador</th><th>Produto</th><th>O que é</th><th>Forma</th><th>Situação</th><th class="num">Valor</th><th class="num">Líquido</th></tr></thead><tbody id="linhas"></tbody></table></div></div>
   </section>
 </div>
 <div id="toque" role="status" aria-live="polite"></div>
@@ -135,7 +138,7 @@ const real = (v) => Number(v ?? 0).toLocaleString('pt-BR', { style: 'currency', 
 const $ = (id) => document.getElementById(id);
 const texto = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-let vendas = [], resumo = null, produto = 'todos', periodo = '30', conhecidas = null;
+let vendas = [], compradores = {}, resumo = null, produto = 'todos', periodo = '30', conhecidas = null;
 
 function exemplo() {
   const itens = [], agora = Date.now();
@@ -151,17 +154,27 @@ function exemplo() {
   return { vendas: itens.sort((a, b) => b.criada_em.localeCompare(a.criada_em)), resumo: { rabi_assinantes: 21, rabi_mensal: 14, rabi_anual: 7, rabi_em_teste: 9, rabi_cancelaram: 2, rabi_contas_7d: 12 } };
 }
 
+// Quem comprou: nome em cima, e-mail embaixo (toque no e-mail para escrever).
+function comprador(id) {
+  const c = compradores[id];
+  if (!c || (!c.nome && !c.email)) return '<span class="cinza">Sem dados</span>';
+  const email = c.email ? `<a class="email" href="mailto:${texto(c.email)}">${texto(c.email)}</a>` : '<span class="cinza">sem e-mail (App Store)</span>';
+  return `<div class="quem"><b>${texto(c.nome ?? '')}</b>${email}</div>`;
+}
+
 async function carregar() {
-  if (DEMO) { ({ vendas, resumo } = exemplo()); desenhar(); return carregarCortesias(); }
-  const [v, r] = await Promise.all([
+  if (DEMO) { ({ vendas, resumo } = exemplo()); const nomes = ['Ana Souza', 'Carlos Lima', 'Juliana Rocha', 'Pedro Alves']; compradores = Object.fromEntries(vendas.map((v, i) => [v.id, { nome: nomes[i % 4], email: nomes[i % 4].toLowerCase().replace(' ', '.') + '@exemplo.com' }])); desenhar(); return carregarCortesias(); }
+  const [v, r, c] = await Promise.all([
     banco.from('vendas').select('id, produto, descricao, valor, valor_liquido, forma, status, criada_em, pago_em').order('criada_em', { ascending: false }).limit(2000),
     banco.rpc('painel_resumo'),
+    banco.rpc('painel_compradores'),
   ]);
   if (v.error) { $('atualizado').textContent = 'Não consegui carregar agora. Confira a internet e toque em Atualizar.'; return; }
   const pagasAgora = new Set(v.data.filter((x) => PAGO.includes(x.status)).map((x) => x.id));
   if (conhecidas) for (const x of v.data) if (pagasAgora.has(x.id) && !conhecidas.has(x.id)) avisar(x);
   conhecidas = pagasAgora;
   vendas = v.data; resumo = r.data;
+  compradores = Object.fromEntries((c.data ?? []).map((x) => [x.venda, x]));
   desenhar();
   carregarCortesias();
 }
@@ -271,8 +284,8 @@ function desenhar() {
 
   $('linhas').innerHTML = lista.length ? lista.slice(0, 200).map((v) => {
     const [nome, tom] = SITUACAO[v.status] ?? [v.status, ''];
-    return `<tr><td>${new Date(v.pago_em ?? v.criada_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</td><td>${texto(PRODUTOS[v.produto] ?? v.produto)}</td><td>${texto(v.descricao ?? '')}</td><td>${FORMA[v.forma] ?? texto(v.forma ?? '')}</td><td><span class="selo ${tom}">${texto(nome)}</span></td><td class="num">${real(v.valor)}</td><td class="num">${v.valor_liquido == null ? '—' : real(v.valor_liquido)}</td></tr>`;
-  }).join('') : `<tr><td colspan="7" class="vazio">Nenhuma venda neste período ainda.</td></tr>`;
+    return `<tr><td>${new Date(v.pago_em ?? v.criada_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</td><td>${comprador(v.id)}</td><td>${texto(PRODUTOS[v.produto] ?? v.produto)}</td><td>${texto(v.descricao ?? '')}</td><td>${FORMA[v.forma] ?? texto(v.forma ?? '')}</td><td><span class="selo ${tom}">${texto(nome)}</span></td><td class="num">${real(v.valor)}</td><td class="num">${v.valor_liquido == null ? '—' : real(v.valor_liquido)}</td></tr>`;
+  }).join('') : `<tr><td colspan="8" class="vazio">Nenhuma venda neste período ainda.</td></tr>`;
   $('atualizado').textContent = `Atualizado às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · confere sozinho a cada 30 segundos`;
 }
 
