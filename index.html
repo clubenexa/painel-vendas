@@ -105,9 +105,9 @@
     <div class="cartao" style="margin-bottom:16px"><h2 id="tituloGrafico">Recebido por dia</h2><div class="barras" id="barras"></div><div class="eixo" id="eixo"></div></div>
     <div class="produtos" id="produtos"></div>
     <div class="cartao" id="cartaoOrigem" style="margin-bottom:16px">
-      <h2>De onde vêm as vendas do Restaure (site)</h2>
-      <p class="sub" style="margin:-6px 0 12px">Visitas contadas desde 26/12/2026. Cada passo conta uma vez por visita. Vendas pela App Store não entram aqui.</p>
-      <div class="rolagem"><table><thead><tr><th>Origem</th><th class="num">Abriram a aula</th><th class="num">Ligaram o som</th><th class="num">Viram o botão</th><th class="num">Foram pagar</th><th class="num">Compraram</th><th class="num">Recebido</th></tr></thead><tbody id="origens"></tbody></table></div>
+      <h2 id="tituloOrigem">De onde vêm as vendas do Restaure (site)</h2>
+      <p class="sub" style="margin:-6px 0 12px"><span id="desdeOrigem">Visitas contadas desde 26/12/2026.</span> Cada passo conta uma vez por visita. Vendas pela App Store não entram aqui.</p>
+      <div class="rolagem"><table><thead><tr><th>Origem</th><th class="num">Abriram a aula</th><th class="num">Ligaram o som</th><th class="num">Viram o botão</th><th class="num">Foram pagar</th><th class="num" id="colTestes" hidden>Começaram o teste</th><th class="num">Compraram</th><th class="num">Recebido</th></tr></thead><tbody id="origens"></tbody></table></div>
     </div>
     <div class="cartao" style="margin-bottom:16px">
       <h2>Dar o app de presente (cortesia)</h2>
@@ -144,14 +144,16 @@ const $ = (id) => document.getElementById(id);
 const texto = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // Origem dos links do Restaure: "ig-casal" = perfil @vozatalaia, comentário CASAL. Os mesmos nomes do aviso no celular (asaas-webhook).
-const PERFIS = { ig: '@vozatalaia', nexa: '@rafaelnexa', yt: 'YouTube', instagram: 'Instagram', google: 'Google', facebook: 'Facebook', links: 'página de links', direto: 'link direto' };
+const PERFIS = { ig: '@vozatalaia', nexa: '@rafaelnexa', rabi: '@meu.rabi', bruno: 'Bruno', yt: 'YouTube', instagram: 'Instagram', google: 'Google', facebook: 'Facebook', links: 'página de links', direto: 'link direto' };
 function nomeDaOrigem(o) {
   if (!o) return 'Desconhecida';
   const [perfil, ...resto] = o.split('-');
-  return `${PERFIS[perfil] ?? perfil}${resto.length ? `, comentário ${resto.join('-').toUpperCase()}` : ''}`;
+  return `${PERFIS[perfil] ?? perfil}${resto.length ? `, ${LUGARES[resto.join('-')] ?? `comentário ${resto.join('-').toUpperCase()}`}` : ''}`;
 }
+const LUGARES = { bio: 'bio', story: 'story', video: 'vídeo', direct: 'direct' };
 function origemDaVenda(v) {
-  if (v.produto !== 'restaure') return '';
+  if (v.produto === 'rabi' && !origens[v.id]?.origem) return '';
+  if (!['rabi', 'restaure'].includes(v.produto)) return '';
   if (v.forma === 'APPLE') return '';
   const o = origens[v.id];
   if (!o?.origem) return '<div class="cinza">origem desconhecida</div>';
@@ -163,17 +165,21 @@ const inicioDoPeriodo = () => { const d = PERIODOS.find((p) => p[0] === periodo)
 let origens = {}, caminho = [], pedidoCaminho = 0;
 async function carregarCaminho() {
   const n = ++pedidoCaminho;
-  if (!DEMO) { const { data, error } = await banco.rpc('painel_caminho_restaure', { desde: inicioDoPeriodo().toISOString() }); if (error || n !== pedidoCaminho) return; caminho = data ?? []; }
+  if (!DEMO) { const { data, error } = await banco.rpc(produto === 'rabi' ? 'painel_caminho_rabi' : 'painel_caminho_restaure', { desde: inicioDoPeriodo().toISOString() }); if (error || n !== pedidoCaminho) return; caminho = data ?? []; }
   desenharCaminho();
 }
 function desenharCaminho() {
-  $('cartaoOrigem').hidden = produto === 'rabi';
+  // Em "Todos" mostra o Restaure; com o Rabi escolhido, mostra os links do Rabi.
+  const rabi = produto === 'rabi', qual = rabi ? 'rabi' : 'restaure', passos = ['aula', 'som', 'oferta', 'comprar', ...(rabi ? ['testes'] : [])];
+  $('tituloOrigem').textContent = `De onde vêm as vendas do ${rabi ? 'Meu Rabi' : 'Restaure'} (site)`;
+  $('desdeOrigem').textContent = `Visitas contadas desde ${rabi ? '28/12/2026' : '26/12/2026'}.`;
+  $('colTestes').hidden = !rabi;
   const inicio = inicioDoPeriodo(), linhas = {};
-  const linha = (o) => (linhas[o] ??= { origem: o, aula: 0, som: 0, oferta: 0, comprar: 0, vendas: 0, valor: 0 });
-  for (const c of caminho) for (const k of ['aula', 'som', 'oferta', 'comprar']) linha(c.origem)[k] += Number(c[k]);
-  for (const v of vendas) if (v.produto === 'restaure' && v.forma !== 'APPLE' && PAGO.includes(v.status) && new Date(v.pago_em ?? v.criada_em) >= inicio) { const l = linha(origens[v.id]?.origem ?? ''); l.vendas++; l.valor += Number(v.valor); }
+  const linha = (o) => (linhas[o] ??= { origem: o, aula: 0, som: 0, oferta: 0, comprar: 0, testes: 0, vendas: 0, valor: 0 });
+  for (const c of caminho) for (const k of passos) linha(c.origem)[k] += Number(c[k] ?? 0);
+  for (const v of vendas) if (v.produto === qual && v.forma !== 'APPLE' && PAGO.includes(v.status) && new Date(v.pago_em ?? v.criada_em) >= inicio) { const l = linha(origens[v.id]?.origem ?? ''); l.vendas++; l.valor += Number(v.valor); }
   const todas = Object.values(linhas).sort((a, b) => b.vendas - a.vendas || b.aula - a.aula);
-  $('origens').innerHTML = todas.length ? todas.map((l) => `<tr><td>${texto(nomeDaOrigem(l.origem))}</td>${['aula', 'som', 'oferta', 'comprar'].map((k) => `<td class="num">${l.origem ? l[k] : '—'}</td>`).join('')}<td class="num"><b>${l.vendas}</b></td><td class="num">${real(l.valor)}</td></tr>`).join('') : '<tr><td colspan="7" class="vazio">Nenhuma visita neste período ainda.</td></tr>';
+  $('origens').innerHTML = todas.length ? todas.map((l) => `<tr><td>${texto(nomeDaOrigem(l.origem))}</td>${passos.map((k) => `<td class="num">${l.origem ? l[k] : '—'}</td>`).join('')}<td class="num"><b>${l.vendas}</b></td><td class="num">${real(l.valor)}</td></tr>`).join('') : '<tr><td colspan="8" class="vazio">Nenhuma visita neste período ainda.</td></tr>';
 }
 
 let vendas = [], compradores = {}, resumo = null, produto = 'todos', periodo = '30', conhecidas = null;
@@ -202,11 +208,12 @@ function comprador(id) {
 
 async function carregar() {
   if (DEMO) { ({ vendas, resumo } = exemplo()); const nomes = ['Ana Souza', 'Carlos Lima', 'Juliana Rocha', 'Pedro Alves']; compradores = Object.fromEntries(vendas.map((v, i) => [v.id, { nome: nomes[i % 4], email: nomes[i % 4].toLowerCase().replace(' ', '.') + '@exemplo.com' }])); origens = Object.fromEntries(vendas.filter((v) => v.produto === 'restaure').map((v, i) => [v.id, { origem: ['ig-casal', 'nexa-casal', 'yt', null][i % 4], link: i % 4 === 0 ? 'https://www.instagram.com/p/exemplo/' : null }])); caminho = [['ig-casal', 420, 260, 95, 31], ['nexa-casal', 180, 92, 40, 14], ['yt', 60, 25, 9, 3], ['direto', 22, 6, 2, 1]].map(([origem, aula, som, oferta, comprar]) => ({ origem, aula, som, oferta, comprar })); desenhar(); return carregarCortesias(); }
-  const [v, r, c, o] = await Promise.all([
+  const [v, r, c, o, oRabi] = await Promise.all([
     banco.from('vendas').select('id, produto, descricao, valor, valor_liquido, forma, status, criada_em, pago_em').order('criada_em', { ascending: false }).limit(2000),
     banco.rpc('painel_resumo'),
     banco.rpc('painel_compradores'),
     banco.rpc('painel_origem_vendas'),
+    banco.rpc('painel_origem_rabi'),
   ]);
   if (v.error) { $('atualizado').textContent = 'Não consegui carregar agora. Confira a internet e toque em Atualizar.'; return; }
   const pagasAgora = new Set(v.data.filter((x) => PAGO.includes(x.status)).map((x) => x.id));
@@ -214,7 +221,7 @@ async function carregar() {
   conhecidas = pagasAgora;
   vendas = v.data; resumo = r.data;
   compradores = Object.fromEntries((c.data ?? []).map((x) => [x.venda, x]));
-  origens = Object.fromEntries((o.data ?? []).map((x) => [x.venda, x]));
+  origens = Object.fromEntries([...(o.data ?? []), ...(oRabi.data ?? [])].map((x) => [x.venda, x]));
   desenhar();
   carregarCortesias();
 }
